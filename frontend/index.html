@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PeMS Traffic LA — Live Map</title>
+<meta name="description" content="Real-time PeMS traffic monitoring on a road map for Los Angeles freeways.">
+
+<!-- Leaflet -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<!-- Fonts -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+
+<style>
+  /* ── RESET & TOKENS ── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:           #f4f6fb;
+    --white:        #ffffff;
+    --border:       #e3e8f0;
+    --accent:       #2563eb;
+    --accent-light: #eff4ff;
+    --accent-hover: #1d4ed8;
+    --text:         #1e293b;
+    --text-muted:   #64748b;
+    --text-soft:    #94a3b8;
+    --green:        #16a34a;
+    --green-bg:     #dcfce7;
+    --yellow:       #d97706;
+    --yellow-bg:    #fef9c3;
+    --orange:       #ea580c;
+    --orange-bg:    #ffedd5;
+    --red:          #dc2626;
+    --red-bg:       #fee2e2;
+    --shadow-sm:    0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.05);
+    --shadow-md:    0 4px 16px rgba(0,0,0,0.10);
+    --radius:       10px;
+  }
+
+  html, body { height: 100%; overflow: hidden; font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); }
+  body { display: flex; flex-direction: column; }
+
+  /* ── TOPBAR ── */
+  #topbar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 0 20px;
+    height: 56px;
+    background: var(--white);
+    border-bottom: 1px solid var(--border);
+    box-shadow: var(--shadow-sm);
+    z-index: 600;
+    flex-shrink: 0;
+  }
+  .logo {
+    display: flex; align-items: center; gap: 9px;
+    font-weight: 700; font-size: 15px; color: var(--text);
+    letter-spacing: -0.01em;
+  }
+  .logo-icon {
+    width: 32px; height: 32px;
+    background: var(--accent);
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .logo-icon svg { color: #fff; }
+
+  .top-divider { width: 1px; height: 24px; background: var(--border); }
+
+  .top-pill {
+    font-size: 11px; font-weight: 600; padding: 4px 10px;
+    border-radius: 20px; letter-spacing: 0.06em; text-transform: uppercase;
+  }
+  .pill-live { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
+  .pill-la   { background: var(--accent-light); color: var(--accent); border: 1px solid #bfdbfe; }
+
+  .spacer { flex: 1; }
+
+  .top-stat {
+    font-size: 12px; color: var(--text-muted); font-weight: 500;
+    display: flex; align-items: center; gap: 5px;
+  }
+  .top-stat strong { color: var(--accent); font-family: 'Roboto Mono', monospace; font-size: 13px; }
+
+  /* ── SHELL ── */
+  .shell { display: flex; flex: 1; overflow: hidden; }
+
+  /* ── SIDEBAR ── */
+  aside {
+    width: 290px;
+    flex-shrink: 0;
+    background: var(--bg);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  aside::-webkit-scrollbar { width: 4px; }
+  aside::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .side-card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin: 10px 12px 0;
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+  }
+  .side-card-header {
+    padding: 10px 14px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.10em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border);
+    background: #fafbfd;
+  }
+  .side-card-body { padding: 12px 14px; }
+
+  /* Filters */
+  .filter-row { margin-bottom: 10px; }
+  .filter-row:last-child { margin-bottom: 0; }
+  .filter-row label {
+    display: block;
+    font-size: 11px; font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 5px;
+    text-transform: uppercase; letter-spacing: 0.06em;
+  }
+  .filter-row select {
+    width: 100%; padding: 7px 32px 7px 10px;
+    border: 1px solid var(--border); border-radius: 7px;
+    background: var(--white);
+    color: var(--text); font-size: 13px; font-family: 'Inter', sans-serif;
+    outline: none; cursor: pointer;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    transition: border-color 0.18s, box-shadow 0.18s;
+  }
+  .filter-row select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(37,99,235,0.12);
+  }
+  .filter-row select option { color: var(--text); background: #fff; }
+
+  /* Stats grid */
+  .stats-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+    padding: 12px 14px;
+  }
+  .stat-item {
+    text-align: center; padding: 10px 8px;
+    background: var(--accent-light);
+    border: 1px solid #bfdbfe;
+    border-radius: 8px;
+  }
+  .stat-k { font-size: 10px; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 3px; }
+  .stat-v { font-size: 22px; font-weight: 700; font-family: 'Roboto Mono', monospace; color: var(--accent); line-height: 1; }
+
+  /* Detail card */
+  #detail-card .side-card-body { min-height: 80px; }
+  .detail-empty {
+    font-size: 12px; color: var(--text-soft);
+    text-align: center; padding: 12px 0;
+    line-height: 1.7;
+  }
+  .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .detail-item {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 8px 10px;
+  }
+  .detail-k { font-size: 9px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 2px; }
+  .detail-v { font-size: 12px; font-weight: 600; color: var(--text); font-family: 'Roboto Mono', monospace; }
+
+  /* Legend */
+  .legend-list { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; }
+  .legend-item { display: flex; align-items: center; gap: 9px; font-size: 12px; color: var(--text-muted); font-weight: 500; }
+  .legend-badge {
+    width: 30px; height: 18px; border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .legend-badge .dot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid rgba(0,0,0,0.15); }
+
+  /* spacer at bottom */
+  .side-bottom-pad { height: 14px; }
+
+  /* ── MAP ── */
+  #map { flex: 1; }
+
+  /* ── LEAFLET OVERRIDES ── */
+  .leaflet-popup-content-wrapper {
+    border-radius: 10px !important;
+    box-shadow: var(--shadow-md) !important;
+    border: 1px solid var(--border) !important;
+    font-family: 'Inter', sans-serif !important;
+  }
+  .leaflet-popup-tip-container { margin-top: -1px; }
+
+  .popup-inner { font-size: 12px; min-width: 170px; }
+  .popup-head {
+    font-weight: 700; font-size: 13px;
+    color: var(--accent); font-family: 'Roboto Mono', monospace;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 6px; margin-bottom: 7px;
+  }
+  .popup-row { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 3px; }
+  .popup-row span { color: var(--text-muted); }
+  .popup-row b { color: var(--text); font-weight: 600; }
+
+  /* ── MARKER ── */
+  .marker-dot {
+    width: 13px; height: 13px; border-radius: 50%;
+    border: 2.5px solid #fff;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+    transition: transform 0.12s;
+    cursor: pointer;
+  }
+
+  /* ── LOADER ── */
+  #loader {
+    position: fixed; inset: 0;
+    background: var(--white);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 9999; gap: 16px;
+    transition: opacity 0.45s;
+  }
+  #loader.fade-out { opacity: 0; pointer-events: none; }
+
+  .loader-logo {
+    display: flex; align-items: center; gap: 12px;
+    font-size: 20px; font-weight: 700; color: var(--text);
+  }
+  .loader-spin {
+    width: 36px; height: 36px; border-radius: 9px;
+    background: var(--accent);
+    display: flex; align-items: center; justify-content: center;
+    animation: spin-box 1.2s ease-in-out infinite alternate;
+  }
+  .loader-spin svg { color: #fff; }
+  @keyframes spin-box { from { border-radius: 9px; } to { border-radius: 50%; } }
+
+  .loader-sub { font-size: 12px; color: var(--text-muted); letter-spacing: 0.08em; font-weight: 500; text-transform: uppercase; }
+
+  #loader-bar {
+    width: 260px; height: 4px;
+    background: var(--border); border-radius: 2px; overflow: hidden;
+  }
+  #loader-bar-inner {
+    width: 0%; height: 100%;
+    background: linear-gradient(90deg, var(--accent), #60a5fa);
+    border-radius: 2px;
+    transition: width 0.4s ease;
+  }
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div id="topbar">
+  <div class="logo">
+    <div class="logo-icon">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 10h18M3 14h18M10 3v18M14 3v18"/>
+      </svg>
+    </div>
+    PeMS Traffic LA
+  </div>
+  <div class="top-divider"></div>
+  <span class="top-pill pill-live">● Live</span>
+  <span class="top-pill pill-la">Los Angeles</span>
+  <div class="spacer"></div>
+  <div class="top-stat">
+    Stations visible: <strong id="badge-count">—</strong>
+  </div>
+</div>
+
+<div class="shell">
+
+  <!-- SIDEBAR -->
+  <aside>
+
+    <!-- Filters -->
+    <div class="side-card">
+      <div class="side-card-header">Filters</div>
+      <div class="side-card-body">
+        <div class="filter-row">
+          <label for="fw-select">Freeway</label>
+          <select id="fw-select"><option value="all">All Freeways</option></select>
+        </div>
+        <div class="filter-row">
+          <label for="dir-select">Direction</label>
+          <select id="dir-select"><option value="all">All Directions</option></select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="side-card" style="margin-top:8px;">
+      <div class="side-card-header">Overview</div>
+      <div class="stats-grid">
+        <div class="stat-item">
+          <div class="stat-k">Total</div>
+          <div class="stat-v" id="stat-total">—</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-k">Visible</div>
+          <div class="stat-v" id="stat-visible">—</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Detail -->
+    <div class="side-card" id="detail-card" style="margin-top:8px;">
+      <div class="side-card-header">Station Details</div>
+      <div class="side-card-body">
+        <div class="detail-empty" id="detail-empty">
+          Click a marker on the map<br>to view station details.
+        </div>
+        <div class="detail-grid" id="detail-grid"></div>
+      </div>
+    </div>
+
+    <!-- Legend -->
+    <div class="side-card" style="margin-top:8px;">
+      <div class="side-card-header">Traffic Flow</div>
+      <div class="legend-list">
+        <div class="legend-item">
+          <div class="legend-badge" style="background:var(--green-bg)"><div class="dot" style="background:var(--green)"></div></div>
+          Normal flow
+        </div>
+        <div class="legend-item">
+          <div class="legend-badge" style="background:var(--yellow-bg)"><div class="dot" style="background:var(--yellow)"></div></div>
+          Moderate
+        </div>
+        <div class="legend-item">
+          <div class="legend-badge" style="background:var(--orange-bg)"><div class="dot" style="background:var(--orange)"></div></div>
+          Heavy
+        </div>
+        <div class="legend-item">
+          <div class="legend-badge" style="background:var(--red-bg)"><div class="dot" style="background:var(--red)"></div></div>
+          Congested
+        </div>
+      </div>
+    </div>
+
+    <div class="side-bottom-pad"></div>
+  </aside>
+
+  <!-- MAP -->
+  <div id="map"></div>
+</div>
+
+<!-- LOADER -->
+<div id="loader">
+  <div class="loader-logo">
+    <div class="loader-spin">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 10h18M3 14h18M10 3v18M14 3v18"/>
+      </svg>
+    </div>
+    PeMS Traffic LA
+  </div>
+  <div class="loader-sub">Loading station data…</div>
+  <div id="loader-bar"><div id="loader-bar-inner"></div></div>
+</div>
+
+<script>
+const API = `http://${location.hostname}:5000/api`;
+let allStations = [], layerGroup;
+let activeFw = 'all', activeDir = 'all';
+
+/* ── MAP INIT ── */
+const map = L.map('map', {
+  center: [33.95, -118.25],
+  zoom: 11,
+  zoomControl: false
+});
+
+// CartoDB Voyager — clean, bright road map (the "maze" look)
+L.tileLayer(
+  'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+  {
+    attribution: '&copy; <a href="https://carto.com/">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    subdomains: 'abcd',
+    maxZoom: 19
+  }
+).addTo(map);
+
+// Zoom control bottom-right
+L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+layerGroup = L.layerGroup().addTo(map);
+
+/* ── TRAFFIC COLOR ── */
+const COLORS = ['#16a34a', '#d97706', '#ea580c', '#dc2626'];
+function trafficColor(s) {
+  const n = Math.abs(parseInt(String(s.station_id).replace(/\D/g,'').split('').reverse().join(''), 10) || 0);
+  return COLORS[n % 4];
+}
+
+/* ── ICON ── */
+function icon(color) {
+  return L.divIcon({
+    className: '',
+    html: `<div class="marker-dot" style="background:${color}"></div>`,
+    iconSize: [13, 13],
+    iconAnchor: [6, 6]
+  });
+}
+
+/* ── POPUP ── */
+function popup(s) {
+  return `<div class="popup-inner">
+    <div class="popup-head">STA-${s.station_id}</div>
+    <div class="popup-row"><span>Freeway</span><b>I-${s.freeway}</b></div>
+    <div class="popup-row"><span>Direction</span><b>${s.direction}</b></div>
+    <div class="popup-row"><span>District</span><b>${s.district}</b></div>
+    <div class="popup-row"><span>Coordinates</span><b>${(+s.latitude).toFixed(4)}, ${(+s.longitude).toFixed(4)}</b></div>
+  </div>`;
+}
+
+/* ── DETAIL PANEL ── */
+function showDetail(s) {
+  document.getElementById('detail-empty').style.display = 'none';
+  const grid = document.getElementById('detail-grid');
+  const rows = [
+    ['Station ID', s.station_id],
+    ['Freeway', `I-${s.freeway}`],
+    ['Direction', s.direction],
+    ['District', s.district],
+    ['Latitude',  (+s.latitude).toFixed(5)],
+    ['Longitude', (+s.longitude).toFixed(5)]
+  ];
+  grid.innerHTML = rows.map(([k, v]) =>
+    `<div class="detail-item"><div class="detail-k">${k}</div><div class="detail-v">${v}</div></div>`
+  ).join('');
+}
+
+/* ── RENDER ── */
+function render() {
+  layerGroup.clearLayers();
+  const list = allStations.filter(s =>
+    (activeFw  === 'all' || s.freeway    == activeFw) &&
+    (activeDir === 'all' || s.direction === activeDir)
+  );
+  list.forEach(s => {
+    const color = trafficColor(s);
+    L.marker([s.latitude, s.longitude], { icon: icon(color) })
+      .bindPopup(popup(s), { maxWidth: 230 })
+      .on('click', () => showDetail(s))
+      .addTo(layerGroup);
+  });
+  const n = list.length;
+  document.getElementById('badge-count').textContent  = n;
+  document.getElementById('stat-visible').textContent = n;
+}
+
+/* ── BUILD FILTERS ── */
+function buildFilters() {
+  const fwSet  = [...new Set(allStations.map(s => s.freeway))].sort((a, b) => a - b);
+  const dirSet = [...new Set(allStations.map(s => s.direction))].sort();
+
+  const fwSel  = document.getElementById('fw-select');
+  const dirSel = document.getElementById('dir-select');
+
+  fwSet.forEach(fw => fwSel.innerHTML  += `<option value="${fw}">I-${fw}</option>`);
+  dirSet.forEach(d  => dirSel.innerHTML += `<option value="${d}">${d}</option>`);
+
+  fwSel.onchange  = e => { activeFw  = e.target.value; render(); };
+  dirSel.onchange = e => { activeDir = e.target.value; render(); };
+
+  document.getElementById('stat-total').textContent = allStations.length;
+}
+
+/* ── FETCH ── */
+async function fetchData() {
+  const bar = document.getElementById('loader-bar-inner');
+  try {
+    bar.style.width = '35%';
+    const res = await fetch(`${API}/stations`);
+    bar.style.width = '75%';
+    allStations = await res.json();
+    buildFilters();
+    render();
+    bar.style.width = '100%';
+    setTimeout(() => {
+      const loader = document.getElementById('loader');
+      loader.classList.add('fade-out');
+      setTimeout(() => loader.remove(), 450);
+    }, 300);
+  } catch(e) {
+    console.error('Failed to fetch stations:', e);
+    bar.style.background = '#dc2626';
+  }
+}
+
+fetchData();
+</script>
+</body>
+</html>

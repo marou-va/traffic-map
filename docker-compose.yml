@@ -1,0 +1,45 @@
+services:
+
+  # ── MongoDB ──────────────────────────────────────────────────
+  mongo:
+    image: mongo:7.0
+    container_name: traffic_mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  # ── Node.js / Express API ─────────────────────────────────────
+  backend:
+    build: ./backend
+    container_name: traffic_backend
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/traffic_db
+      - PORT=5000
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  # ── Nginx (frontend) ──────────────────────────────────────────
+  frontend:
+    container_name: traffic_frontend
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+    image: nginx:alpine
+
+volumes:
+  mongo_data:
