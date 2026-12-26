@@ -35,7 +35,7 @@ docker compose up --build
 # → http://localhost:8080
 ```
 
-Au 1er démarrage Flask détecte MongoDB vide → insère les 228 stations depuis `stations.csv`.
+Au premier démarrage, le backend Node.js détecte que MongoDB est vide et insère les 228 stations depuis `stations.csv`.
 
 ## API REST
 
